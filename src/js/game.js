@@ -4,19 +4,28 @@ const FONT_FAMILY = "Helvetica, Verdana, sans-serif";
 const TITLE_FONT_SIZE = 36;
 const SUBTITLE_FONT_SIZE = 18;
 const TITLE_SUBTITLE_GAP = 10;
+const SCORE_FONT_SIZE = 18;
+const SCORE_TOP = 20;
+const SCORE_LEFT = 20;
+const BEST_SCORE_RIGHT = 100;
+const MESSAGE_FONT_SIZE = 40;
+const MESSAGE_COLOR = "#ff0";
+
+const BEST_SCORE_KEY = "breakoutBestScore";
 
 const STATE_START = "start";
 const STATE_PLAYING = "playing";
 const STATE_OVER = "over";
+const STATE_WON = "won";
 
 const BRICK_ROWS = 5;
 const BRICK_COLS = 10;
 const BRICK_COUNT = BRICK_ROWS * BRICK_COLS;
-const BRICK_WIDTH = 50;
-const BRICK_HEIGHT = 20;
+const BRICK_WIDTH = 90;
+const BRICK_HEIGHT = 25;
 const BRICK_GAP_X = 30;
 const BRICK_GAP_Y = 15;
-const BRICK_TOP = 60;
+const BRICK_TOP = 70;
 const BRICK_COLORS = [
     [153, 51, 0],
     [255, 0, 0],
@@ -25,17 +34,17 @@ const BRICK_COLORS = [
     [255, 255, 153]
 ];
 
-const PADDLE_WIDTH = 100;
-const PADDLE_HEIGHT = 15;
-const PADDLE_BOTTOM_MARGIN = 20;
+const PADDLE_WIDTH = 150;
+const PADDLE_HEIGHT = 18;
+const PADDLE_BOTTOM_MARGIN = 25;
 const PADDLE_COLOR = [204, 204, 204];
-const PADDLE_SPEED = 500;
+const PADDLE_SPEED = 750;
 
-const BALL_SIZE = 10;
+const BALL_SIZE = 12;
 const BALL_COLOR = [230, 230, 230];
-const BALL_SPEED = 300;
+const BALL_SPEED = 420;
 const BALL_CORNER_SPEEDUP = 1.15;
-const BALL_MAX_SPEED = 550;
+const BALL_MAX_SPEED = 750;
 
 const MAX_FRAME_TIME = 0.05;
 
@@ -49,7 +58,30 @@ let bricks = [];
 let paddle = null;
 let ball = null;
 let lastTime = 0;
+let score = 0;
+let bestScore = loadBestScore();
 const keys = { left: false, right: false };
+
+function loadBestScore() {
+    if (typeof Storage === "undefined") {
+        return 0;
+    }
+    return Number(localStorage.getItem(BEST_SCORE_KEY)) || 0;
+}
+
+function saveBestScore() {
+    if (typeof Storage !== "undefined") {
+        localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+    }
+}
+
+function addPoint() {
+    score++;
+    if (score > bestScore) {
+        bestScore = score;
+        saveBestScore();
+    }
+}
 
 function clearCanvas() {
     ctx.fillStyle = "#000";
@@ -130,6 +162,7 @@ function createBall() {
 }
 
 function resetGame() {
+    score = 0;
     createBricks();
     createPaddle();
     createBall();
@@ -172,6 +205,10 @@ function checkBrickCollisions(prevX, prevY) {
         }
 
         brick.alive = false;
+        addPoint();
+        if (bricks.every(b => !b.alive)) {
+            gameState = STATE_WON;
+        }
 
         const wasBeside = prevX + ball.size <= brick.x || prevX >= brick.x + BRICK_WIDTH;
         const wasAboveOrBelow = prevY + ball.size <= brick.y || prevY >= brick.y + BRICK_HEIGHT;
@@ -229,6 +266,10 @@ function gameLoop(time) {
 
     if (gameState === STATE_PLAYING) {
         requestAnimationFrame(gameLoop);
+    } else if (gameState === STATE_OVER) {
+        drawCenteredMessage("GAME OVER");
+    } else if (gameState === STATE_WON) {
+        drawCenteredMessage("YOU WIN!");
     }
 }
 
@@ -241,6 +282,29 @@ function drawGame() {
     }
     drawBeveledRect(paddle.x, paddle.y, paddle.width, paddle.height, PADDLE_COLOR);
     drawBeveledRect(ball.x, ball.y, ball.size, ball.size, BALL_COLOR);
+    drawScores();
+}
+
+function drawScores() {
+    ctx.fillStyle = "#fff";
+    ctx.font = SCORE_FONT_SIZE + "px " + FONT_FAMILY;
+    ctx.textBaseline = "top";
+
+    ctx.textAlign = "left";
+    ctx.fillText("Score: " + score, SCORE_LEFT, SCORE_TOP);
+
+    ctx.textAlign = "right";
+    ctx.fillText("Best: " + bestScore, canvas.width - BEST_SCORE_RIGHT, SCORE_TOP);
+}
+
+function drawCenteredMessage(text) {
+    ctx.fillStyle = MESSAGE_COLOR;
+    ctx.font = "bold " + MESSAGE_FONT_SIZE + "px " + FONT_FAMILY;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    const metrics = ctx.measureText(text);
+    const baseline = Math.round(canvas.height / 2 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
+    ctx.fillText(text, canvas.width / 2, baseline);
 }
 
 document.addEventListener("keydown", function (e) {
@@ -252,7 +316,7 @@ document.addEventListener("keydown", function (e) {
         keys.right = true;
     } else if (e.code === "Space") {
         e.preventDefault();
-        if (gameState === STATE_START) {
+        if (gameState !== STATE_PLAYING) {
             gameState = STATE_PLAYING;
             resetGame();
             lastTime = performance.now();
