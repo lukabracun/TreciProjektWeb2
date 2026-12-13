@@ -34,6 +34,8 @@ const PADDLE_SPEED = 500;
 const BALL_SIZE = 10;
 const BALL_COLOR = [230, 230, 230];
 const BALL_SPEED = 300;
+const BALL_CORNER_SPEEDUP = 1.15;
+const BALL_MAX_SPEED = 550;
 
 const MAX_FRAME_TIME = 0.05;
 
@@ -143,7 +145,57 @@ function updatePaddle(dt) {
     paddle.x = Math.max(0, Math.min(canvas.width - paddle.width, paddle.x));
 }
 
+function overlaps(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function changeBallSpeed(factor) {
+    const speed = Math.hypot(ball.vx, ball.vy);
+    const newSpeed = Math.min(speed * factor, BALL_MAX_SPEED);
+    ball.vx = ball.vx / speed * newSpeed;
+    ball.vy = ball.vy / speed * newSpeed;
+}
+
+function checkPaddleCollision(prevY) {
+    if (ball.vy > 0
+        && prevY + ball.size <= paddle.y
+        && overlaps(ball.x, ball.y, ball.size, ball.size, paddle.x, paddle.y, paddle.width, paddle.height)) {
+        ball.y = paddle.y - ball.size;
+        ball.vy = -Math.abs(ball.vy);
+    }
+}
+
+function checkBrickCollisions(prevX, prevY) {
+    for (const brick of bricks) {
+        if (!brick.alive || !overlaps(ball.x, ball.y, ball.size, ball.size, brick.x, brick.y, BRICK_WIDTH, BRICK_HEIGHT)) {
+            continue;
+        }
+
+        brick.alive = false;
+
+        const wasBeside = prevX + ball.size <= brick.x || prevX >= brick.x + BRICK_WIDTH;
+        const wasAboveOrBelow = prevY + ball.size <= brick.y || prevY >= brick.y + BRICK_HEIGHT;
+
+        if (wasBeside && wasAboveOrBelow) {
+            ball.vx = -ball.vx;
+            ball.vy = -ball.vy;
+            changeBallSpeed(BALL_CORNER_SPEEDUP);
+        } else if (wasBeside) {
+            ball.vx = -ball.vx;
+        } else {
+            ball.vy = -ball.vy;
+        }
+
+        ball.x = prevX;
+        ball.y = prevY;
+        return;
+    }
+}
+
 function updateBall(dt) {
+    const prevX = ball.x;
+    const prevY = ball.y;
+
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
 
@@ -160,7 +212,11 @@ function updateBall(dt) {
         ball.vy = Math.abs(ball.vy);
     } else if (ball.y > canvas.height) {
         gameState = STATE_OVER;
+        return;
     }
+
+    checkPaddleCollision(prevY);
+    checkBrickCollisions(prevX, prevY);
 }
 
 function gameLoop(time) {
